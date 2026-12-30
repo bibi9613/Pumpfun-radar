@@ -1,0 +1,95 @@
+
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pump.fun Radar</title>
+<style>
+body{margin:0;padding:20px;background:#10131b;color:#f4f6fb;font:15px system-ui}
+main{max-width:750px;margin:auto}
+h1{color:#e8c477}
+.card{background:#191f2b;border:1px solid #344054;border-radius:14px;padding:16px;margin:14px 0}
+button{padding:12px;border:0;border-radius:9px;margin:5px;background:#e8c477;font-weight:bold}
+.secondary{background:#344054;color:white}
+input{padding:12px;width:90%;background:#10131b;color:white;border:1px solid #445;border-radius:8px}
+small{color:#aab4c5}
+.token{padding:12px;border-bottom:1px solid #344054;overflow-wrap:anywhere}
+a{color:#e8c477}
+</style>
+</head>
+<body>
+<main>
+<h1>✦ Pump.fun Radar</h1>
+<p><small>Radar de nouveaux tokens Solana · Version simulation</small></p>
+<div class="card">
+<strong>MODE SIMULATION — AUCUN ACHAT RÉEL</strong>
+<p>Ce radar détecte les créations de tokens. Il ne réalise aucune transaction.</p>
+<label>Clé API PumpPortal facultative</label><br><br>
+<input id="api" type="password" placeholder="Clé API uniquement">
+<br><br>
+<button onclick="connect()">Connecter le radar</button>
+<button class="secondary" onclick="demo()">Tester la démo</button>
+<button class="secondary" onclick="stop()">Arrêter</button>
+<p id="status">Déconnecté</p>
+</div>
+<div class="card">
+<strong>Tokens reçus : <span id="count">0</span></strong>
+<p><input id="filter" placeholder="Filtrer par nom ou symbole" oninput="render()"></p>
+<button class="secondary" onclick="clearList()">Vider la liste</button>
+<button class="secondary" onclick="exportCSV()">Exporter CSV</button>
+</div>
+<div class="card">
+<h3>Nouveaux tokens</h3>
+<div id="feed">En attente de connexion.</div>
+</div>
+<p><small>Attention : un nouveau token n'est pas un signal d'achat. Risque élevé d'arnaques et de perte totale. Ne saisis jamais ta phrase secrète ni ta clé privée.</small></p>
+</main>
+<script>
+let ws=null,timer=null,tokens=[];
+function status(s){document.getElementById('status').textContent=s}
+function add(d,fake=false){
+ let mint=d.mint||d.tokenMint||'';
+ if(!mint||tokens.some(t=>t.mint===mint))return;
+ tokens.unshift({name:d.name||d.symbol||'Token',symbol:d.symbol||'',mint,time:new Date(),fake});
+ tokens=tokens.slice(0,100);render();
+}
+function render(){
+ let f=document.getElementById('filter').value.toLowerCase();
+ let list=tokens.filter(t=>(t.name+' '+t.symbol).toLowerCase().includes(f));
+ document.getElementById('count').textContent=tokens.length;
+ document.getElementById('feed').innerHTML=list.map(t=>
+ '<div class="token"><b>'+safe(t.name)+' '+safe(t.symbol)+'</b><br><small>'+safe(t.mint)+'</small><br><small>'+(t.fake?'DÉMO':'FLUX RÉEL')+' · '+t.time.toLocaleTimeString()+'</small><br><a target="_blank" rel="noopener" href="https://pump.fun/coin/'+encodeURIComponent(t.mint)+'">Voir sur Pump.fun ↗</a></div>'
+ ).join('')||'Aucun token trouvé.';
+}
+function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function stop(){
+ if(ws){ws.close();ws=null}
+ if(timer){clearInterval(timer);timer=null}
+ status('Arrêté');
+}
+function connect(){
+ stop();status('Connexion en cours…');
+ let key=document.getElementById('api').value.trim();
+ let url='wss://pumpportal.fun/api/data'+(key?'?api-key='+encodeURIComponent(key):'');
+ try{
+ ws=new WebSocket(url);
+ ws.onopen=()=>{status('Connecté — écoute active');ws.send(JSON.stringify({method:'subscribeNewToken'}))};
+ ws.onmessage=e=>{try{let d=JSON.parse(e.data);if(d.txType==='create'||d.mint)add(d)}catch(x){}};
+ ws.onerror=()=>status('Erreur de connexion — vérifie le service ou la clé API');
+ ws.onclose=()=>status('Connexion fermée');
+ }catch(e){status('Connexion impossible')}
+}
+function demo(){
+ stop();status('Démo active — tokens fictifs');
+ let examples=[['Sample Dog','SDOG'],['Moon Cat','MCAT'],['Tiny Pepe','TPEPE']];
+ timer=setInterval(()=>{let x=examples[Math.floor(Math.random()*examples.length)];add({name:x[0],symbol:x[1],mint:'DEMO'+Math.random().toString(36).slice(2,20)},true)},2000);
+}
+function clearList(){tokens=[];render()}
+function exportCSV(){
+ let csv='Nom,Symbole,Adresse,Date\n'+tokens.map(t=>[t.name,t.symbol,t.mint,t.time.toISOString()].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='radar.csv';a.click();URL.revokeObjectURL(a.href);
+}
+</script>
+</body>
+</html>
