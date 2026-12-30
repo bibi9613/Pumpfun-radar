@@ -31,7 +31,7 @@
 </div>
 <div class="card">
 <h2>Analyse automatique</h2>
-<p class="muted">Observe les achats/ventes pendant 30 secondes. Un achat virtuel n'est déclenché que si le score atteint 70/100, avec au moins 5 transactions, 3 acheteurs distincts et un flux net supérieur à 0,2 SOL. Ce filtre expérimental ne garantit rien.</p>
+<p class="muted">Observe les achats/ventes pendant 30 secondes. Un achat virtuel automatique exige un score de 80/100, au moins 20 transactions, 8 portefeuilles distincts, 70 % d’achats et un flux net acheteur supérieur à 1 SOL. Filtre expérimental, sans garantie.</p>
 <label><input id="liveAnalysis" type="checkbox"> J'autorise l'écoute des transactions des tokens détectés (clé API PumpPortal requise).</label>
 <p class="muted">Attention : PumpPortal indique que le flux de transactions est facturé 0,01 SOL par 10 000 messages et nécessite une clé API liée à un portefeuille avec au moins 0,02 SOL. Laisse cette case décochée si tu ne souhaites aucun coût.</p>
 <div class="row"><button onclick="enableLiveAnalysis()">Activer l'analyse live</button><button class="secondary" onclick="disableLiveAnalysis()">Désactiver</button></div>
@@ -90,7 +90,7 @@ function evaluate(t,s){
  let score=Math.min(35,ratio*35)+Math.min(25,w/10*25)+Math.min(25,Math.max(0,net)/1*25)+Math.min(15,total/20*15);
  s.score=Math.round(score);
  const eligible=total>=20&&w>=8&&ratio>=.70&&net>1&&s.score>=80&&t.marketCapSol>0;
- document.getElementById('signals').innerHTML='<div class="token"><b>'+safe(t.name)+' — score '+s.score+'/100</b><br><small>'+total+' transactions · '+w+' acheteurs distincts · ratio achats '+Math.round(ratio*100)+' % · flux net '+net.toFixed(3)+' SOL</small><br><b class="'+(eligible?'positive':'negative')+'">'+(eligible?'Critères atteints : signal de simulation':'Critères non atteints : pas d’achat virtuel')+'</b></div>'+document.getElementById('signals').innerHTML;
+ document.getElementById('signals').innerHTML='<div class="token"><b>'+safe(t.name)+' — score '+s.score+'/100</b><br><small>'+total+' transactions · '+w+' portefeuilles distincts · ratio achats '+Math.round(ratio*100)+' % · flux net '+net.toFixed(3)+' SOL</small><br><b class="'+(eligible?'positive':'negative')+'">'+(eligible?'Critères atteints : signal de simulation':'Critères non atteints : pas d’achat virtuel')+'</b></div>'+document.getElementById('signals').innerHTML;
  if(eligible&&auto&&positions.length<6)buy(t.mint);
 }
 function demo(){stop();status('Démo active — tokens fictifs');let ex=[['Sample Dog','SDOG'],['Moon Cat','MCAT'],['Tiny Pepe','TPEPE'],['Rocket Frog','RFROG']];demoTimer=setInterval(()=>{let x=ex[Math.floor(Math.random()*ex.length)];add({name:x[0],symbol:x[1],mint:'DEMO'+Math.random().toString(36).slice(2,12)},true)},2500)}
