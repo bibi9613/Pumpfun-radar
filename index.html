@@ -30,13 +30,12 @@
 <p class="muted" id="autoStatus">Achats automatiques désactivés.</p>
 </div>
 <div class="card">
-<h2>Analyse automatique</h2>
-<p class="muted">Observe les achats/ventes pendant 30 secondes. Un achat virtuel automatique exige un score de 80/100, au moins 20 transactions, 8 portefeuilles distincts, 70 % d’achats et un flux net acheteur supérieur à 1 SOL. Filtre expérimental, sans garantie.</p>
-<label><input id="liveAnalysis" type="checkbox"> J'autorise l'écoute des transactions des tokens détectés (clé API PumpPortal requise).</label>
-<p class="muted">Attention : PumpPortal indique que le flux de transactions est facturé 0,01 SOL par 10 000 messages et nécessite une clé API liée à un portefeuille avec au moins 0,02 SOL. Laisse cette case décochée si tu ne souhaites aucun coût.</p>
-<div class="row"><button onclick="enableLiveAnalysis()">Activer l'analyse live</button><button class="secondary" onclick="disableLiveAnalysis()">Désactiver</button></div>
-<p id="analysisStatus" class="muted">Analyse live désactivée. Le radar gratuit continue à recevoir les créations.</p>
-<div id="signals">Aucun signal analysé pour le moment.</div>
+<h2>Achats automatiques sans clé API</h2>
+<p class="muted">Le mode sans clé utilise uniquement les informations présentes dans l'événement de création du token. Il ouvre une position virtuelle de 5 € si une adresse valide et une capitalisation initiale supérieure à zéro sont reçues. Ce filtre est très basique : il ne mesure ni les achats/ventes, ni la fiabilité du projet.</p>
+<div class="row"><button onclick="toggleAuto()" id="autoBtn">Activer achats auto sans clé</button></div>
+<p class="muted" id="autoStatus">Achats automatiques désactivés.</p>
+<p class="muted">Limite importante : sans flux de transactions, le prix des tokens réels ne sera pas actualisé en continu. Les objectifs +6 % et stop -5 % ne peuvent donc pas être suivis de manière fiable sur ces positions. Simulation uniquement, aucun ordre réel.</p>
+<div id="signals">Les signaux apparaîtront ici quand un token sera reçu.</div>
 </div>
 <div class="card"><h2>Positions virtuelles</h2><div id="positions">Aucune position ouverte.</div></div>
 <div class="card"><h2>Historique des ventes</h2><div id="history">Aucune vente.</div></div>
@@ -49,7 +48,7 @@
 <p class="muted">Un nouveau token n'est pas un signal d'achat. Les memecoins peuvent perdre toute leur valeur. N'entre jamais ta phrase secrète ou ta clé privée dans ce site.</p>
 </main>
 <script>
-let ws=null,demoTimer=null,marketTimer=null,tokens=[],cash=50,realized=0,positions=[],history=[],auto=false,liveAnalysis=false,subscribed=new Set(),stats={};
+let ws=null,demoTimer=null,marketTimer=null,tokens=[],cash=50,realized=0,positions=[],history=[],auto=false,stats={};
 const euro=n=>Number(n).toFixed(2).replace('.',',')+' €';
 function status(s){document.getElementById('status').textContent=s}
 function add(d,fake=false){
@@ -58,8 +57,7 @@ function add(d,fake=false){
  const t={name:d.name||d.symbol||'Token',symbol:d.symbol||'',mint,time:new Date(),fake,marketCapSol:mc,price:mc||1};
  tokens.unshift(t);tokens=tokens.slice(0,100);stats[mint]={trades:0,buys:0,sells:0,buySol:0,sellSol:0,wallets:new Set(),started:Date.now(),evaluated:false,score:0};
  renderTokens();
- if(liveAnalysis&&!fake)subscribeTrades(mint);
- /* Les tokens de démo ne déclenchent jamais d’achat automatique. */
+ if(!fake&&auto)tryAutoBuy(t);
 }
 function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function stop(){if(ws){ws.close();ws=null}if(demoTimer){clearInterval(demoTimer);demoTimer=null}status('Radar arrêté')}
@@ -67,15 +65,6 @@ function connect(){
  stop();status('Connexion en cours…');const key=document.getElementById('api').value.trim();const url='wss://pumpportal.fun/api/data'+(key?'?api-key='+encodeURIComponent(key):'');
  try{ws=new WebSocket(url);ws.onopen=()=>{status('Connecté — écoute des créations');ws.send(JSON.stringify({method:'subscribeNewToken'}));if(liveAnalysis)document.getElementById('analysisStatus').textContent='Connecté. Les nouveaux tokens seront analysés.'};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.txType==='create'||d.type==='create'||(d.mint&&!d.txType))add(d,false);else if(d.mint&&(d.txType==='buy'||d.txType==='sell'))onTrade(d)}catch(x){}};ws.onerror=()=>status('Erreur de connexion — vérifie le service ou la clé API');ws.onclose=()=>status('Connexion fermée')}catch(e){status('Connexion impossible')}
 }
-function enableLiveAnalysis(){
- const key=document.getElementById('api').value.trim();
- if(!document.getElementById('liveAnalysis').checked){document.getElementById('analysisStatus').textContent='Coche d’abord la case de consentement.';return}
- if(!key){document.getElementById('analysisStatus').textContent='Ajoute d’abord ta clé API PumpPortal. Sans clé, seule la détection gratuite fonctionne.';return}
- liveAnalysis=true;document.getElementById('analysisStatus').textContent='Analyse activée : écoute des transactions sur les 20 tokens les plus récents. Flux potentiellement payant.';
- if(ws&&ws.readyState===1)tokens.filter(t=>!t.fake).slice(0,20).forEach(t=>subscribeTrades(t.mint));
-}
-function disableLiveAnalysis(){liveAnalysis=false;document.getElementById('analysisStatus').textContent='Analyse live désactivée. Les créations continuent d’être détectées.'}
-function subscribeTrades(mint){if(!liveAnalysis||!ws||ws.readyState!==1||subscribed.has(mint)||subscribed.size>=20)return;subscribed.add(mint);ws.send(JSON.stringify({method:'subscribeTokenTrade',keys:[mint]}))}
 function onTrade(d){
  const t=tokens.find(x=>x.mint===d.mint);const s=stats[d.mint];if(!t||!s)return;
  const side=String(d.txType||'').toLowerCase(),sol=Number(d.solAmount)||0;
@@ -99,9 +88,19 @@ function buy(mint){if(positions.length>=6||cash<5||positions.some(p=>p.mint===mi
 function updateLivePositions(mint,mc){if(!(mc>0))return;for(let i=positions.length-1;i>=0;i--){const p=positions[i];if(p.mint!==mint||p.fake)continue;p.price=mc;const pct=(p.price/p.entry-1)*100;if(pct>=6)sell(i,'Objectif de gain +6%');else if(pct<=-5)sell(i,'Stop de protection -5%')}}
 function sell(i,reason='Vente manuelle'){let p=positions[i];if(!p)return;let gross=p.stake*(p.price/p.entry);let proceeds=gross*.98;let pnl=proceeds-p.stake;cash+=proceeds;realized+=pnl;history.unshift({name:p.name,reason,pnl,at:new Date()});positions.splice(i,1);renderSim()}
 function marketTick(){positions.slice().forEach((p)=>{if(!p.fake)return;let i=positions.indexOf(p);p.price*=1+(Math.random()-.5)*.02;let change=(p.price/p.entry-1)*100;if(change>=6)sell(i,'Objectif fictif +6%');else if(change<=-5)sell(i,'Stop fictif -5%')});renderSim()}
-function toggleAuto(){auto=!auto;document.getElementById('autoBtn').textContent=auto?'Désactiver achats auto':'Activer achats auto';document.getElementById('autoStatus').textContent=auto?'Achats virtuels uniquement après filtre strict sur les flux live. Les tokens de démo ne déclenchent pas d’achat automatique. Aucun ordre réel.':'Achats automatiques désactivés.'}
+function tryAutoBuy(t){
+ if(!auto||!t||t.fake||!(t.marketCapSol>0)||positions.length>=6||cash<5||positions.some(p=>p.mint===t.mint))return;
+ buy(t.mint);
+ document.getElementById('signals').innerHTML='<div class="token"><b>'+safe(t.name)+' — entrée virtuelle</b><br><small>Création détectée avec capitalisation initiale disponible. Mise : 5 €. Aucune analyse des transactions ni validation de sécurité.</small></div>'+document.getElementById('signals').innerHTML;
+}
+function toggleAuto(){
+ auto=!auto;
+ document.getElementById('autoBtn').textContent=auto?'Désactiver achats auto':'Activer achats auto sans clé';
+ document.getElementById('autoStatus').textContent=auto?'Actif : entrée virtuelle sur les nouveaux tokens avec capitalisation initiale disponible. Maximum 6 positions.':'Achats automatiques désactivés.';
+ if(auto)tokens.filter(t=>!t.fake).slice().reverse().forEach(tryAutoBuy);
+}
 function renderSim(){let value=positions.reduce((s,p)=>s+p.stake*(p.price/p.entry),0);document.getElementById('cash').textContent=euro(cash);document.getElementById('total').textContent=euro(cash+value);document.getElementById('realized').textContent=euro(realized);document.getElementById('openCount').textContent=positions.length+' / 6';document.getElementById('positions').innerHTML=positions.map((p,i)=>{let pct=(p.price/p.entry-1)*100;return '<div class="token"><b>'+safe(p.name)+' ('+safe(p.symbol)+')</b><br>Mise : '+euro(p.stake)+' · Variation : <span class="'+(pct>=0?'positive':'negative')+'">'+pct.toFixed(1)+' %</span><br><small>'+(p.fake?'Prix fictif':'Variation estimée depuis marketCapSol du flux PumpPortal')+'</small><br><button class="secondary" onclick="sell('+i+')">Vendre virtuellement</button></div>'}).join('')||'Aucune position ouverte.';document.getElementById('history').innerHTML=history.slice(0,20).map(h=>'<div class="token">'+safe(h.name)+' · '+safe(h.reason)+' · <b class="'+(h.pnl>=0?'positive':'negative')+'">'+(h.pnl>=0?'+':'')+euro(h.pnl)+'</b></div>').join('')||'Aucune vente.'}
-function resetSim(){if(!confirm('Réinitialiser le portefeuille virtuel et effacer son historique ?'))return;cash=50;realized=0;positions=[];history=[];auto=false;document.getElementById('autoBtn').textContent='Activer achats auto';document.getElementById('autoStatus').textContent='Achats automatiques désactivés.';renderSim()}
+function resetSim(){if(!confirm('Réinitialiser le portefeuille virtuel et effacer son historique ?'))return;cash=50;realized=0;positions=[];history=[];auto=false;document.getElementById('autoBtn').textContent='Activer achats auto sans clé';document.getElementById('autoStatus').textContent='Achats automatiques désactivés.';renderSim()}
 function clearList(){tokens=[];stats={};renderTokens()}
 function exportCSV(){let csv='Nom,Symbole,Adresse,Date\n'+tokens.map(t=>[t.name,t.symbol,t.mint,t.time.toISOString()].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='radar.csv';a.click();URL.revokeObjectURL(a.href)}
 marketTimer=setInterval(marketTick,2000);renderSim();
