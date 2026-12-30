@@ -63,7 +63,7 @@ function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 function stop(){if(ws){ws.close();ws=null}if(demoTimer){clearInterval(demoTimer);demoTimer=null}status('Radar arrêté')}
 function connect(){
  stop();status('Connexion en cours…');const key=document.getElementById('api').value.trim();const url='wss://pumpportal.fun/api/data'+(key?'?api-key='+encodeURIComponent(key):'');
- try{ws=new WebSocket(url);ws.onopen=()=>{status('Connecté — écoute des créations');ws.send(JSON.stringify({method:'subscribeNewToken'}));if(liveAnalysis)document.getElementById('analysisStatus').textContent='Connecté. Les nouveaux tokens seront analysés.'};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.txType==='create'||d.type==='create'||(d.mint&&!d.txType))add(d,false);else if(d.mint&&(d.txType==='buy'||d.txType==='sell'))onTrade(d)}catch(x){}};ws.onerror=()=>status('Erreur de connexion — vérifie le service ou la clé API');ws.onclose=()=>status('Connexion fermée')}catch(e){status('Connexion impossible')}
+ try{ws=new WebSocket(url);ws.onopen=()=>{status('Connecté — écoute des créations');ws.send(JSON.stringify({method:'subscribeNewToken'}));};ws.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.txType==='create'||d.type==='create'||(d.mint&&!d.txType))add(d,false);else if(d.mint&&(d.txType==='buy'||d.txType==='sell'))onTrade(d)}catch(x){}};ws.onerror=()=>status('Erreur de connexion — vérifie le service ou la clé API');ws.onclose=()=>status('Connexion fermée')}catch(e){status('Connexion impossible')}
 }
 function onTrade(d){
  const t=tokens.find(x=>x.mint===d.mint);const s=stats[d.mint];if(!t||!s)return;
